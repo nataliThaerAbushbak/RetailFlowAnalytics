@@ -1,0 +1,4 @@
+Invoice,StockCode,Description,Quantity,InvoiceDate,Price,Customer ID,Country
+1001,P01,Product A,2,2010-01-05 09:00:00,3,12345,United Kingdom
+1002,P02,Product B,4,2010-01-10 10:00:00,5,12346,United Kingdom
+1003,P01,Product A,1,2010-02-05 11:00:00,3,12345,United Kingdom

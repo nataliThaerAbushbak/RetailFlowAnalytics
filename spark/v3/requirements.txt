@@ -1,0 +1,2 @@
+# For local practice only. On EMR, use the cluster's installed Spark version.
+pyspark>=3.5,<4.1

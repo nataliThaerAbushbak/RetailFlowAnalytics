@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.streamlit/secrets.toml
+.aws/
+credentials
+*.pem
+*.key
+.DS_Store
+.ipynb_checkpoints/
+*.log
+outputs/
+results/
+uploads/
+online_retail_II.csv

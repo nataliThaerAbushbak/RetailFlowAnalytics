@@ -1,0 +1,9 @@
+version,task,configured_executors,status,execution_seconds,created_to_updated_seconds
+V4,top_products,1,SUCCESS,45,201.548
+V4,top_products,2,SUCCESS,48,115.716
+V4,top_products,4,SUCCESS,44,119.404
+V4,top_products,8,SUCCESS,43,109.722
+V4,monthly_sales,1,SUCCESS,45,114.153
+V4,monthly_sales,2,SUCCESS,42,115.586
+V4,monthly_sales,4,SUCCESS,43,119.177
+V4,monthly_sales,8,SUCCESS,48,118.018
