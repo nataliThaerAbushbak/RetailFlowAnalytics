@@ -1,12 +1,17 @@
 import streamlit as st
+from authentication import require_login
+from access_control import MAX_UPLOAD_BYTES, DAILY_JOB_LIMIT
 import pandas as pd
 import io
-from aws_service import upload_error_message, check_connection, upload_dataset, submit_job, list_jobs, job_details, output_files, read_output
+from aws_service import upload_error_message, check_connection, upload_dataset, submit_job, list_jobs, job_details, output_files, read_output, remaining_jobs
 from uuid import uuid4
 import zipfile
 from pathlib import PurePosixPath
 
 st.set_page_config(page_title="RetailFlow Analytics",page_icon="retailflow_logo.png", layout="wide", initial_sidebar_state="expanded")
+
+# Authentication happens before session initialization or any AWS request.
+owner = require_login()
 
 if "saved_dataset" not in st.session_state:
     st.session_state.saved_dataset = None
@@ -21,14 +26,13 @@ if "dataset_s3_uri" not in st.session_state:
 
 
 @st.cache_data(ttl=30, show_spinner=False)
-def cloud_status():
+def cloud_status(owner):
     try:
-        return check_connection(), ""
+        return check_connection(owner), ""
     except Exception as exc:
-        return False, str(exc)
+        return False, "The cloud service is temporarily unavailable."
 
 
-@st.cache_data(show_spinner=False, max_entries=2)
 def preview_dataset(raw, extension):
     stream = io.BytesIO(raw)
     if extension == "csv":
@@ -50,6 +54,8 @@ COLUMN_ALIASES = {"InvoiceNo": "Invoice", "UnitPrice": "Price", "CustomerID": "C
 
 
 def validate_dataset(uploaded):
+    if len(uploaded["data"]) > MAX_UPLOAD_BYTES:
+        return None, "Files must be 150 MB or smaller."
     if not uploaded["data"]:
         return None, "The uploaded dataset is empty. Please select a valid file."
     extension = uploaded["name"].rsplit(".", 1)[-1].lower()
@@ -352,7 +358,7 @@ with st.sidebar:
     st.divider()
     st.markdown("### ☁ AWS Cloud")
     st.caption("Apache Spark · EMR Serverless")
-    connected, connection_error = cloud_status()
+    connected, connection_error = cloud_status(owner)
     if connected:
         st.success("Cloud connection: Connected")
     else:
@@ -364,6 +370,10 @@ with st.sidebar:
         st.rerun()
     st.divider()
     st.caption("Developed by Wafaa & Natali")
+    st.text(str(st.user.get("email", "Invited user")))
+    if st.button("Sign out"):
+        st.session_state.clear()
+        st.logout()
 
 st.caption("RETAILFLOW  /  " + page.upper())
 
@@ -388,7 +398,7 @@ elif page == "New Analysis":
     with st.container(border=True):
         st.subheader("01 — Upload Dataset")
         upload_key = f"dataset_{st.session_state.upload_version}"
-        st.file_uploader("Choose a dataset", type=["csv", "json", "parquet"], key=upload_key, on_change=save_dataset, args=(upload_key,))
+        st.file_uploader("Choose a dataset (up to 150 MB)", type=["csv", "json", "parquet"], key=upload_key, on_change=save_dataset, args=(upload_key,))
         uploaded = st.session_state.saved_dataset
         preview, validation_error = validate_dataset(uploaded) if uploaded is not None else (None, None)
         dataset_valid = uploaded is not None and validation_error is None
@@ -410,7 +420,7 @@ elif page == "New Analysis":
 
                 try:
                     st.session_state.dataset_s3_uri = upload_dataset(
-                        uploaded["name"], uploaded["data"], progress=show_progress)
+                        owner, uploaded["name"], uploaded["data"], progress=show_progress)
                 except Exception as exc:
                     st.session_state.dataset_s3_uri = None
                     bar.empty()
@@ -459,18 +469,25 @@ elif page == "New Analysis":
             st.warning("Standalone operations not verified in the deployed driver: " + ", ".join(unsupported) + ". Deselect them before submission.")
         if validation_error:
             st.error("Submission blocked: " + validation_error)
-        st.caption("Each selected supported operation runs as a separate Spark job and may incur AWS charges.")
-        if st.button("Submit Analysis Job", disabled=not (connected and dataset_valid and st.session_state.dataset_s3_uri and tasks and not unsupported), type="primary"):
+        try:
+            slots = remaining_jobs(owner)
+            st.caption(f"Daily job allowance: {slots} of {DAILY_JOB_LIMIT} remaining. Resets at midnight UTC. Each selected operation uses one job.")
+        except Exception:
+            slots = 0
+            st.warning("The daily quota could not be checked. Try again later.")
+        if len(tasks) > slots:
+            st.warning("Select no more operations than your remaining daily allowance.")
+        if st.button("Submit Analysis Job", disabled=not (connected and dataset_valid and st.session_state.dataset_s3_uri and tasks and not unsupported and len(tasks) <= slots), type="primary"):
             fmt = uploaded["name"].rsplit(".", 1)[-1].lower()
             for task in tasks:
                 token = uuid4().hex
                 try:
                     with st.spinner(f"Submitting {task}..."):
-                        job_id = submit_job(st.session_state.dataset_s3_uri, task, fmt, token)
+                        job_id = submit_job(owner, st.session_state.dataset_s3_uri, task, fmt, token)
                     st.session_state["last_job_id"] = job_id
                     st.success(f"Submitted {task}: {job_id}")
                 except Exception as exc:
-                    st.error(f"Submission failed for {task}: {exc}")
+                    st.error(f"Submission failed for {task}. Check your daily allowance and try again later.")
                     break
             st.caption("Open Job Monitoring to track execution.")
 
@@ -479,7 +496,7 @@ elif page in ["Job Monitoring", "Job History", "Results", "Downloads"]:
     st.caption("Live AWS EMR Serverless data")
     st.button("Refresh Status")
     try:
-        jobs = list_jobs()
+        jobs = list_jobs(owner)
         if page == "Job History":
             a, b, c = st.columns(3)
             a.metric("Total Jobs", len(jobs))
@@ -496,7 +513,7 @@ elif page in ["Job Monitoring", "Job History", "Results", "Downloads"]:
                 names = {j["id"]: j.get("name", j["id"]) for j in eligible}
                 last = st.session_state.get("last_job_id")
                 selected = st.selectbox("Select job", ids, index=ids.index(last) if last in ids else 0, format_func=lambda x: f"{names[x]} · {x}", key=f"select_{page}")
-                job = job_details(selected)
+                job = job_details(owner, selected)
                 if page == "Job Monitoring":
                     a, b, c = st.columns(3)
                     a.metric("Status", job["state"])
@@ -509,7 +526,7 @@ elif page in ["Job Monitoring", "Job History", "Results", "Downloads"]:
                     st.json(job.get("jobDriver", {}))
                     st.caption("Full driver logs are available in AWS EMR Studio; this page shows job status details.")
                 else:
-                    files = output_files(job)
+                    files = output_files(owner, job)
                     if not files:
                         st.info("No readable output files found for this job.")
                     else:
@@ -518,7 +535,7 @@ elif page in ["Job Monitoring", "Job History", "Results", "Downloads"]:
                         key = st.selectbox("Select output file", keys)
                         if page == "Results":
                             if st.button("Load preview"):
-                                raw = read_output(key)
+                                raw = read_output(owner, key)
                                 ext = key.rsplit(".", 1)[-1].lower()
                                 if ext in ("csv", "json", "parquet"):
                                     display_table(preview_dataset(raw, ext))
@@ -531,15 +548,15 @@ elif page in ["Job Monitoring", "Job History", "Results", "Downloads"]:
                                     st.text(raw[:10000].decode("utf-8", errors="replace"))
                         else:
                             if st.button("Prepare selected output"):
-                                st.download_button("Download Selected Output", read_output(key), file_name=PurePosixPath(key).name)
+                                st.download_button("Download Selected Output", read_output(owner, key), file_name=PurePosixPath(key).name)
                             if st.button("Prepare all outputs"):
                                 if sum(f["Size"] for f in files) > 100 * 1024**2:
-                                    st.warning("Combined outputs exceed 100 MB; download individual files instead.")
+                                    st.warning("Combined outputs exceed 100 MB; download individual files of up to 100 MB instead.")
                                 else:
                                     archive = io.BytesIO()
                                     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
                                         for k in keys:
-                                            z.writestr(k, read_output(k))
+                                            z.writestr(k, read_output(owner, k))
                                     st.download_button("Download All Outputs", archive.getvalue(), file_name="outputs.zip")
     except Exception as exc:
-        st.error(f"AWS request failed: {exc}")
+        st.error("The request could not be completed. Please try again later.")
