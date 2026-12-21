@@ -1,8 +1,8 @@
 # Deployment notes
 
-The application ran in AWS region us-east-1. Streamlit used port 8501 in a Fargate task with 0.5 vCPU and 2 GB of memory. ECS pulled its image from the private ECR repository. EMR Serverless ran Spark independently.
+The final RetailFlow deployment runs in AWS region us-east-1. The Streamlit application runs in an ECS Express Mode service using Fargate with 0.5 vCPU and 2 GB memory. It uses port 8501 internally and an HTTPS endpoint externally. Spark runs separately on EMR Serverless.
 
-## Project resources
+## Final configuration
 
 | Service | Resource |
 | --- | --- |
@@ -10,33 +10,33 @@ The application ran in AWS region us-east-1. Streamlit used port 8501 in a Farga
 | EMR Serverless | RetailFlow-Spark |
 | EMR release | emr-spark-8.0.0 |
 | ECS cluster | RetailFlow-Cluster |
-| ECS service | RetailFlow-Web |
-| ECS task family | retailflow-frontend |
+| ECS Express service | retailflow-secure |
 | ECR repository | retailflow-frontend |
-| CloudWatch log group | /ecs/retailflow |
+| Deployed ECR image tag | secure-v3 |
+| Cognito user pool | RetailFlowUsers |
+| DynamoDB usage table | RetailFlowUsage |
+| DynamoDB access request table | RetailFlowAccessRequests |
+| SNS topic | RetailFlowAccessRequests |
+| CloudWatch log group | /aws/ecs/RetailFlow-Cluster/retailflow-secure-3bfe |
 
-These identifiers are specific to the course project. The configuration contains account identifiers but no AWS access keys. Keep the repository private while it contains these values. To deploy on another account, change the resource identifiers and set up suitable IAM roles.
+[Hosted application](https://re-d5275f69008a4e49b5d66c2a86cdddd6.ecs.us-east-1.on.aws)
 
-## Container build
+The resource identifiers in the code belong to the course AWS account. Keep this repository private and share it with authorized reviewers. Never commit the Cognito client secret, cookie secret, AWS keys or user credentials.
 
-From the frontend folder:
+## Build and configuration
 
-```bash
-docker build -t retailflow-frontend:latest .
-```
+The deployed frontend uses the code in commit [67a31cb](https://github.com/nataliThaerAbushbak/RetailFlowAnalytics/commit/67a31cbde413a818fb0d2797bbcfe8f124288191). We built it in CloudShell by extending the working secure-v2 image with the updated authentication and access request modules. The repository Dockerfile can also build the frontend from source.
 
-Push the image to the private ECR repository and use it in the ECS task definition. The task execution role pulls the image and writes container logs. The task role allows the interface to upload data to S3 and submit and monitor EMR jobs. The Spark runtime role is separate.
+The ECS execution role retrieves the image, writes container logs and reads the encrypted authentication configuration from Systems Manager. The application task role can submit and monitor the project's EMR jobs, access the specific S3 prefixes, update the DynamoDB quota and request tables, and publish to the SNS topic. The Spark execution role is separate. The application task role does not have permission to create Cognito users.
 
-The task definition and IAM policy files in this repository reflect the settings used during the demonstration. The network configuration is intentionally not included with personal IP addresses.
+See [Secure deployment](../frontend/SECURE_DEPLOYMENT.md), [Access requests](../frontend/ACCESS_REQUESTS.md), and the two task policy JSON files in the frontend folder for setup requirements. A rebuild from source requires the same authentication and AWS environment settings. Dependency versions use ranges rather than a fully pinned lockfile.
 
-## Access and cost
+## Access for demonstration
 
-During the deployment test, the ECS task had a public IP with inbound port 8501 restricted to the team's allowed IP. This is an HTTP test deployment, not a public production endpoint. Use only synthetic or otherwise non sensitive data on that endpoint. Access for the instructor must be configured separately. Avoid opening the service to the entire internet because a visitor could submit billable Spark jobs and view results.
+Invite authorized reviewers through Cognito or ask them to submit a request from the RetailFlow landing page. Review the email before manually inviting the account. Each approved user creates their own password. The daily allowance is three jobs per user; the upload limit is 150 MiB.
 
-The task public IP can change when the service restarts. To stop hosting charges for the running container when it is not needed, scale the service to zero:
+## Original deployment
 
-```bash
-aws ecs update-service --cluster RetailFlow-Cluster --service RetailFlow-Web --desired-count 0 --region us-east-1
-```
+The earlier ECS service, RetailFlow-Web, used HTTP on port 8501 with inbound access limited to the team's permitted IP. Its configuration in the deployment folder is historical and should not be used as the final public service configuration. After validating the secure service, the team set the old service's desired task count to zero. The stop request returned desired zero while one task was still shutting down.
 
-ECR storage, S3 storage and other resources may still incur charges. Restore the desired count to one for the next authorized demonstration and retrieve the new task IP.
+The final Express service is separate and remains running for demonstration. ECS, load balancing, public IPv4 addresses, logs, S3 and other resources may still incur charges. Job limits and budget alerts are not account spending caps. After the course demonstration, remove the hosted service if it is no longer needed while preserving the project source and required results.

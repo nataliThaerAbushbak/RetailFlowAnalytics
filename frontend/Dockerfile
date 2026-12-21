@@ -1,8 +1,9 @@
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py aws_service.py retailflow_logo.png ./
-COPY .streamlit/ .streamlit/
+RUN pip install --no-cache-dir -r requirements.txt && \
+    python -c "from authlib.integrations.starlette_client import OAuth; import httpx"
+COPY app.py aws_service.py access_control.py authentication.py access_requests.py start.py retailflow_logo.png ./
+COPY .streamlit/config.toml .streamlit/config.toml
 EXPOSE 8501
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+CMD ["python", "start.py"]
