@@ -1,6 +1,7 @@
 """Streamlit login gate; no anonymous access to the analytics workspace."""
 import streamlit as st
 from access_control import identity_owner
+from access_requests import show_access_request_form
 
 
 def require_login():
@@ -24,6 +25,7 @@ def require_login():
             st.link_button("Clear the previous sign-in session", provider_logout)
         if st.button("Sign in", type="primary"):
             st.login()
+        show_access_request_form()
         st.stop()
 
     try:
