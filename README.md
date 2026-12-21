@@ -4,11 +4,19 @@ RetailFlow Analytics is a project for our Distributed and Cloud Systems course. 
 
 Our goal was to make it possible to explore a retail dataset without writing Spark commands for every analysis. The web application handles the upload, job submission, monitoring and result display. Spark handles the actual data processing.
 
+## Hosted application
+
+[Open RetailFlow Analytics](https://re-d5275f69008a4e49b5d66c2a86cdddd6.ecs.us-east-1.on.aws)
+
+The hosted workspace requires an invitation. Visitors without an account can request access from the landing page. The administrator receives the request and decides whether to send an invitation through Cognito.
+
 ## How the system works
 
 The interface is built with Streamlit. When a dataset is uploaded, it is stored in Amazon S3. The application submits the selected operation to EMR Serverless through the AWS SDK. Spark reads the data from S3, runs the analysis and writes its results back to S3. The interface then reads these results and displays tables and charts.
 
-The Streamlit application is hosted on Amazon ECS using Fargate. Its Docker image is stored in Amazon ECR. IAM roles give the application access to the resources it needs, without storing AWS access keys in the container.
+The Streamlit application is hosted on Amazon ECS using Fargate. Its Docker image is stored in Amazon ECR. IAM roles give the application access to the resources it needs, without storing AWS access keys in the container. ECS Express Mode provides the HTTPS endpoint for the final deployment.
+
+Cognito manages sign in. Each user's uploads, job history and results are separated from other accounts. DynamoDB stores the daily job allowance and access requests. SNS sends access request notifications to the administrator. The application does not create accounts automatically.
 
 ## Available analyses
 
@@ -23,7 +31,7 @@ The Streamlit application is hosted on Amazon ECS using Fargate. Its Docker imag
 | Customer segmentation | Groups customers using K Means and recency, frequency and monetary features. |
 | Linear regression | Predicts the quantity in a transaction and evaluates predictions using RMSE, MAE and R². |
 
-The application supports CSV, JSON and Parquet files with the retail column structure. Each selected operation runs as a separate Spark job.
+The application supports CSV, JSON and Parquet files with the retail column structure. Each selected operation runs as a separate Spark job. Users can submit three jobs per UTC day and upload files up to 150 MiB. The data preparation and analytics jobs run independently; selecting cleaning does not automatically feed its output to a later analysis.
 
 ## Dataset
 
@@ -48,15 +56,28 @@ See the performance folder for the original workbook, charts, run records and V4
 
 ## Running the project
 
-The frontend needs AWS access to the S3 bucket and EMR Serverless application. For local use, configure AWS credentials through an appropriate AWS profile or credential provider, then run:
+For a hosted demonstration, use the link above. The frontend requires AWS access and a configured Cognito app client; simply running it locally without authentication configuration will not open the analytics workspace.
+
+To run the local tests without AWS credentials:
+
+```bash
+python -m unittest discover -s frontend/tests -v
+```
+
+To build the frontend image from source:
 
 ```bash
 cd frontend
-python -m pip install -r requirements.txt
-streamlit run app.py
+docker build -t retailflow-frontend:secure-v3 .
 ```
 
-The project was deployed using the Dockerfile in the frontend folder. The AWS deployment configuration and instructions are in the deployment folder and the deployment notes.
+See [deployment notes](docs/deployment.md) and [hosted workspace configuration](frontend/SECURE_DEPLOYMENT.md) for the required resources and authentication configuration. The final hosted image is tagged `secure-v3`. The previous restricted HTTP deployment is retained only as a historical reference.
+
+## Verification
+
+We completed a live test with two invited accounts. The first used its daily allowance and could not submit another job. The second had a separate allowance and its job history displayed only its own successful job. We also tested requesting access and receiving the administrator notification. The small monthly sales dataset returned the expected totals.
+
+The 23 local tests cover identity checks, account paths, job ownership, quota rules and access request handling using SDK test doubles. See [verification notes](docs/verification.md) for observed results and remaining limitations.
 
 The Spark source is separated into V3 and V4 so the original benchmarks can be traced to their implementation. V4 is the version used by the deployed interface.
 
@@ -67,7 +88,7 @@ The Spark source is separated into V3 and V4 so the original benchmarks can be t
 | frontend | Streamlit application, AWS service and Dockerfile |
 | spark | V3 and V4 Spark entry points and analysis modules |
 | performance | Original performance evaluation and V4 verification results |
-| deployment | ECS task configuration and IAM policies |
+| deployment | Original ECS configuration, retained for reference |
 | notebooks | Initial analysis and regression experiments |
 | examples | Synthetic data and expected monthly sales result |
 | docs | Deployment and verification notes |

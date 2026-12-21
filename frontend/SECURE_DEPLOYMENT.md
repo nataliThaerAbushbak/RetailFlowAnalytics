@@ -22,9 +22,13 @@ Use one Fargate task initially and health check path /_stcore/health. Configure 
 
 Store the JSON authentication configuration in an SSM SecureString parameter. Pass it to the ECS container as the secret environment variable RETAILFLOW_AUTH_JSON. The fields are redirect_uri, cookie_secret, client_id, client_secret, server_metadata_url and optionally logout_url. Generate the cookie secret randomly, and never commit this JSON or paste it into messages. The discovery URL is the user pool issuer followed by /.well-known/openid-configuration. For the optional logout URL use the Cognito hosted domain /logout endpoint with the client_id and encoded logout_uri query parameters. The sign in screen offers a link to clear the Cognito session as well as login.
 
+## Access requests
+
+For the optional request form, see [Requesting workspace access](ACCESS_REQUESTS.md). This uses a separate DynamoDB table and SNS topic, with the additional permissions in access-request-permissions.json. Account creation remains an administrator action.
+
 ## Verification
 
-Run the local tests with python -m unittest discover -s frontend/tests -v. They use SDK test doubles and do not create cloud resources. The live tests still need to be performed after deployment.
+Run the local tests with python -m unittest discover -s frontend/tests -v. They use SDK test doubles and do not create cloud resources. The final live results are recorded in [Verification notes](../docs/verification.md). The following checklist describes recommended verification steps, including checks not yet recorded live.
 
 1. Open the URL in a private browser window and confirm the workspace is not visible before login.
 2. Confirm that an invited user can change their temporary password and sign in.

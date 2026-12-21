@@ -23,6 +23,25 @@ The team reported that Wafaa tested the other interface operations successfully.
 
 The existing V3 workbook records 24 successful observations. The eight V4 verification measurements were transcribed from the actual completed CloudShell CSV displayed by the team. The original timing file and its associated output data remain under the performance V4 result prefix on S3. Preserve that original file for the report, including the job run IDs.
 
+## Final hosted access tests (December 21, 2026, UTC)
+
+The final image tag is secure-v3. Results below are based on the team's actual browser screenshots, CLI output and reported live tests. They are separate from the repeated V3 performance measurements.
+
+| Check | Observed result |
+| --- | --- |
+| Anonymous landing page | Displayed sign in rather than the analytics workspace. |
+| Invitation and password change | The first invited user signed in successfully after replacing the temporary password. A second invited account also signed in. |
+| Authenticated Monthly Sales | Job 00gb7k8dfdv1hg0b succeeded with execution duration 31 seconds. The charts showed quantities 6 and 1 and revenues 26 and 3. |
+| Daily quota | The first account submitted three jobs. The allowance displayed zero remaining and the interface disabled a fourth submission. |
+| Second account quota | After one job, the second account displayed two of three jobs remaining. |
+| Job history isolation | The second account's history showed only one completed job and no failed jobs; the first account's three jobs were not listed. |
+| Access request | A new visitor submitted an email using the request form; the administrator received the SNS notification. The message said that no account had been created. |
+| Approval | The administrator created the second invited account in Cognito manually from the request. |
+
+Save the corresponding screenshots privately with the report, obscuring account email addresses and any credentials or tokens. The authorization and request modules have 23 passing local tests using SDK test doubles. These cover code paths including rejecting cross account input and download paths, excluding other owners from job lists, conditional quota updates, and duplicate or exhausted access request handling. They do not constitute an independent security audit or a live exploit test.
+
+The 150 MiB limit, request deduplication and global request cap are implemented and have local coverage, but a separate live oversized upload and live duplicate request test have not been recorded here. The second account history test confirms the normal UI behavior; do not claim it establishes complete isolation against all attacks. The final login request form is intended for a controlled course demonstration.
+
 ## Interpretation
 
 A successful job confirms execution, not necessarily model quality. The linear regression notebook had R² close to zero, indicating that its chosen transaction features provided little explanatory power for quantity. V4 retained the regression code. Cloud model metrics should be reported using the actual cloud results.
